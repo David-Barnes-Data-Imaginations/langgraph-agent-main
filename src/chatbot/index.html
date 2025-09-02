@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>LangGraph Chatbot</title>
+    <style>
+        body {
+            font-family: sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        #chat-container {
+            width: 400px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            padding: 10px;
+        }
+        #chat-history {
+            height: 400px;
+            overflow-y: scroll;
+            border-bottom: 1px solid #ccc;
+            padding-bottom: 10px;
+            margin-bottom: 10px;
+        }
+        #user-input {
+            width: 100%;
+            padding: 5px;
+            border: 1px solid #ccc;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+    <div id="chat-container">
+        <div id="chat-history"></div>
+        <input type="text" id="user-input" placeholder="Type your message here...">
+    </div>
+
+    <script>
+        const chatHistory = document.getElementById('chat-history');
+        const userInput = document.getElementById('user-input');
+
+        userInput.addEventListener('keydown', async (event) => {
+            if (event.key === 'Enter') {
+                const message = userInput.value;
+                userInput.value = '';
+
+                const userMessageElement = document.createElement('p');
+                userMessageElement.textContent = `You: ${message}`;
+                chatHistory.appendChild(userMessageElement);
+
+                const response = await fetch('/stream', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: `message=${message}`,
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+
+                const botMessageElement = document.createElement('p');
+                botMessageElement.textContent = 'Bot: ';
+                chatHistory.appendChild(botMessageElement);
+
+                while (true) {
+                    const { value, done } = await reader.read();
+                    if (done) {
+                        break;
+                    }
+                    buffer += decoder.decode(value, { stream: true });
+                    const lines = buffer.split('\n\n');
+                    buffer = lines.pop();
+                    for (const line of lines) {
+                        if (line.startsWith('event: chatbot')) {
+                            const data = JSON.parse(line.slice(line.indexOf('{')));
+                            botMessageElement.textContent += data.messages[data.messages.length - 1].content;
+                        }
+                    }
+                }
+            }
+        });
+    </script>
+</body>
+</html>
